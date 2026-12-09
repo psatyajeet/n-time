@@ -64,7 +64,7 @@ class SetupTests(unittest.TestCase):
                 with (
                     patch("tools.setup.getpass", return_value="test+token"),
                     patch(
-                        "builtins.input", side_effect=["AA", "A:100", "9", "1", "BB", "B:200", "2"]
+                        "builtins.input", side_effect=["1", "1", "AA", "A:100", "9", "1", "BB", "B:200", "2"]
                     ),
                 ):
                     self.assertEqual(0, setup.main([]))
@@ -159,23 +159,26 @@ class SetupTests(unittest.TestCase):
                 payload = self.respond(url)
                 return SimpleNamespace(status_code=200, json=lambda: payload, close=lambda: None)
 
-        config = firmware.load_board_config(self.env.get)
-        with redirect_stdout(io.StringIO()):
-            cache = {
-                row["key"]: firmware.fetch_stop(Session(), self.env["TRANSIT_511_TOKEN"], row)
-                for row in config["stops"]
-            }
+        from device.board_config import load_board_config
+        from device.board_design import runtime_board
+
+        config = runtime_board(load_board_config(self.env.get))
+        polls = firmware.schedule(config["stops"])
+        for poll in polls:
+            poll.refresh(Session(), self.env, lambda: 0)
         self.assertEqual([("AA", "A:100"), ("BB", "B:200")], self.received)
         with patch.object(firmware, "show") as show:
-            firmware.render(config, cache, {"row1": 0, "row2": 0}, 65, False)
+            firmware.render(config, polls, 65)
             show.assert_called_once_with(("2:55", "10"), ("DUE", ""), title="BUS")
             show.reset_mock()
-            firmware.render(config, cache, {"row1": 0, "row2": None}, 65, True)
+            polls[1].updated = None
+            polls[1].failed = True
+            firmware.render(config, polls, 65)
             show.assert_called_once_with(("2:55", "10"), ("NO DATA", ""), title="API ERR")
 
         self.payload["Siri"]["ServiceDelivery"]["Status"] = "false"
-        with redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "rejected"):
-            firmware.fetch_stop(Session(), self.env["TRANSIT_511_TOKEN"], config["stops"][0])
+        with self.assertRaisesRegex(ValueError, "rejected"):
+            polls[0].refresh(Session(), self.env, lambda: 70)
 
 
 if __name__ == "__main__":
