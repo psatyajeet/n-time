@@ -31,7 +31,11 @@ def render_matrix(board):
     now_epoch = board["generated_epoch"]
     lines = [f"{board['badge']} {board['title']}"]
     for row in board["directions"].values():
-        lines.append(f"{row['label']}  {_eta_text(row['arrivals'], now_epoch)}")
+        if "count" in row:
+            text = "--" if row["count"] is None else str(row["count"])
+        else:
+            text = _eta_text(row["arrivals"], now_epoch)
+        lines.append(f"{row['label']}  {text}")
     return "\n".join(lines)
 
 
@@ -39,6 +43,10 @@ def render_human(board):
     now_epoch = board["generated_epoch"]
     lines = [f"{board['badge']} {board['title']}"]
     for direction in board["directions"].values():
+        if "count" in direction:
+            count = direction["count"]
+            lines.append(f"{direction['label']}: {count if count is not None else 'unavailable'}")
+            continue
         arrivals = direction["arrivals"]
         if arrivals:
             details = []

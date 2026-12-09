@@ -3,17 +3,21 @@
 import os
 from pathlib import Path
 
+from device.providers import PROVIDERS
 from device.board_config import SettingsError, load_board_config
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
-ENV_KEYS = {"TRANSIT_511_TOKEN", "BOARD_POLL_SECONDS", "BOARD_HTTP_TIMEOUT_SECONDS",
+ENV_KEYS = {"BOARD_SOURCE", "BOARD_LAYOUT", "BOARD_STATION", "BOARD_LINE", "TRANSIT_511_TOKEN", "BOARD_POLL_SECONDS", "BOARD_HTTP_TIMEOUT_SECONDS",
             "BOARD_BADGE", "BOARD_TITLE"} | {
     f"BOARD_ROW{row}_{field}"
     for row in (1, 2)
     for field in ("AGENCY", "STOP", "ROUTE", "LABEL")
 }
+
+
+ENV_KEYS.update(p["token"] for p in PROVIDERS.values() if p.get("token"))
 
 
 def _unquote(value):
@@ -54,7 +58,7 @@ def load_settings(env_path=None):
     load_env_file(env_path)
 
     token = os.environ.get("TRANSIT_511_TOKEN", "").strip()
-    if not token:
+    if not token and os.environ.get("BOARD_SOURCE", "511") == "511":
         raise SettingsError(
             "TRANSIT_511_TOKEN is missing. Run python3 tools/setup.py or add the token to .env."
         )

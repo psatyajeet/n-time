@@ -12,11 +12,14 @@ import select
 import time
 from pathlib import Path
 
-
 PROMPT = b">>>"
 # Keep the complete generated REPL command below CircuitPython's input buffer.
 CHUNK_CHARS = 16
-FILES = ("board_config.py", "board_layout.py", "diagnostics.py", "muni_logic.py", "code.py")
+if __package__:
+    from .firmware_files import BOARD_FILES as FILES
+else:
+    from firmware_files import BOARD_FILES as FILES
+
 
 
 class SerialRepl:

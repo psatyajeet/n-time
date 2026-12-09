@@ -15,18 +15,25 @@ import rgbmatrix
 import terminalio
 from adafruit_display_text.label import Label
 from adafruit_esp32spi import adafruit_esp32spi
-from board_config import SettingsError, load_board_config, query_value
-from board_layout import LABEL_LAYOUT, ROW_LAYOUT, draw_small, follow_x
+from board_config import SettingsError
+from board_design import load_design
+from board_layout import (
+    FIELD_NAMES,
+    LABEL_LAYOUT,
+    PRESETS,
+    ROW_LAYOUT,
+    draw_small,
+    follow_x,
+    paint_field,
+)
 from diagnostics import boot as diagnostics_boot
 from diagnostics import record as diagnostics_record
 from digitalio import DigitalInOut
 from fontio import Glyph
-from muni_logic import arrival_pair_texts, parse_remaining_seconds
+from readings import EXPIRED_SECONDS, schedule
+from row_sources import credential_keys
 from watchdog import WatchDogMode
 
-API_URL = "https://api.511.org/transit/StopMonitoring"
-STALE_SECONDS = 600
-EXPIRED_SECONDS = 1800
 REQUEST_TIMEOUT = 5  # The HTTP library tries twice, so two waits must fit in the watchdog window.
 WATCHDOG_TIMEOUT = 16
 
@@ -72,6 +79,18 @@ def make_display(config):
     )
     display = framebufferio.FramebufferDisplay(matrix, auto_refresh=True)
     group = displayio.Group()
+    fields = config.get("fields")
+    if fields is None and config.get("layout", "classic") != "classic":
+        fields = dict(zip(FIELD_NAMES, PRESETS[config["layout"]]))
+    if fields is not None:
+        bitmap = displayio.Bitmap(64, 32, len(fields) + 1)
+        palette = displayio.Palette(len(fields) + 1)
+        for i, name in enumerate(fields):
+            palette[i + 1] = fields[name][3]
+        group.append(displayio.TileGrid(bitmap, pixel_shader=palette))
+        display.root_group = group
+        return display, {"fields": fields, "bitmap": bitmap, "config": config,
+                         "inks": {name: i + 1 for i, name in enumerate(fields)}}
     countdown_font = CountdownFont()
     labels = {}
     for name, (x, y, color) in LABEL_LAYOUT.items():
@@ -135,7 +154,26 @@ def set_label_text(name, value):
     LAST_LABEL_TEXT[name] = value
 
 
+def paint_values(values):
+    if LAST_LABEL_TEXT.get("pixels") != values:
+        bitmap = LABELS["bitmap"]
+        bitmap.fill(0)
+        for name in values:
+            field = LABELS["fields"][name]
+            text = values[name]
+            if field[2] == 2 and ":" in text:
+                text = text.split(":")[0]
+            if field[2] == 2 and text == "NO DATA":
+                text = "--"
+            paint_field(bitmap, text, field, LABELS["inks"][name], name)
+        LAST_LABEL_TEXT["pixels"] = values
+
+
 def show(inbound=("", ""), outbound=("", ""), *, title):
+    if LABELS and "fields" in LABELS:
+        config = LABELS["config"]
+        paint_values({"badge": config["badge"], "title": title})
+        return
     set_label_text("title", title)
     set_label_text("in_next", inbound[0])
     set_label_text("in_follow", inbound[1])
@@ -143,13 +181,14 @@ def show(inbound=("", ""), outbound=("", ""), *, title):
     set_label_text("out_follow", outbound[1])
 
 
-def require_settings():
-    names = ("CIRCUITPY_WIFI_SSID", "CIRCUITPY_WIFI_PASSWORD", "TRANSIT_511_TOKEN")
-    values = [os.getenv(name) for name in names]
-    missing = [name for name, value in zip(names, values) if not value]
+def require_settings(rows):
+    keys = {"CIRCUITPY_WIFI_SSID", "CIRCUITPY_WIFI_PASSWORD"}
+    keys.update(credential_keys(rows))
+    values = {key: os.getenv(key) for key in keys}
+    missing = [key for key in keys if not values[key]]
     if missing:
         raise SettingsError("Missing settings: " + ", ".join(missing))
-    return values
+    return values.pop("CIRCUITPY_WIFI_SSID"), values.pop("CIRCUITPY_WIFI_PASSWORD"), values
 
 
 def make_network(ssid, password):
@@ -181,60 +220,37 @@ def connect_with_retry(esp, ssid, password):
             sleep_with_watchdog(15)
 
 
-def fetch_stop(session, token, stop):
-    stop_code = stop["stop_code"]
-    print("MUNI fetch_start stop=" + stop_code)
-    url = (
-        API_URL
-        + "?api_key="
-        + query_value(token)
-        + "&agency="
-        + query_value(stop["agency"])
-        + "&stopCode="
-        + query_value(stop_code)
-        + "&format=json"
-    )
-    response = session.get(
-        url,
-        headers={"Accept-Encoding": "identity"},
-        timeout=REQUEST_TIMEOUT,
-    )
-    try:
-        if response.status_code != 200:
-            raise RuntimeError("HTTP " + str(response.status_code))
-        result = parse_remaining_seconds(response.json(), stop["route"])
-        print("MUNI fetch_ok stop=" + stop_code + " arrivals=" + str(len(result)))
-        return result
-    finally:
-        response.close()
-
-
-def render(config, cache, fetched_at, now, has_error):
-    rows = []
-    stale = False
-    for row in config["stops"]:
-        key = row["key"]
-        age = now - fetched_at[key] if fetched_at[key] is not None else EXPIRED_SECONDS + 1
-        if age > EXPIRED_SECONDS:
-            value = ("NO DATA", "")
-        else:
-            value = arrival_pair_texts(cache[key], age)
-            stale = stale or age > STALE_SECONDS
-        rows.append(value)
-
+def render(config, polls, now):
+    pairs = {}
     title = config["title"]
-    if has_error:
-        title = "STALE" if stale else "API ERR"
-    show(rows[0], rows[1], title=title)
+    for poll in polls:
+        for key, pair in poll.pairs(now):
+            pairs[key] = pair
+        if poll.failed:
+            if poll.status(now) == "STALE":
+                title = "STALE"
+            elif title != "STALE":
+                title = "API ERR"
+    rows = config["stops"]
+    if not LABELS or "fields" not in LABELS:
+        show(pairs[rows[0]["key"]], pairs[rows[1]["key"]], title=title)
+        return
+    values = {"badge": config["badge"], "title": title}
+    for i, row in enumerate(rows, 1):
+        suffix = str(i)
+        values["label" + suffix] = row["label"]
+        values["value" + suffix], values["follow" + suffix] = pairs[row["key"]]
+    paint_values(values)
 
 
 def run():
     global DISPLAY, LABELS, LAST_LABEL_TEXT
     LAST_LABEL_TEXT = {}
     try:
-        config = load_board_config(os.getenv)
-        ssid, password, token = require_settings()
-    except SettingsError as error:
+        config = load_design(os.getenv)
+        ssid, password, credentials = require_settings(config["stops"])
+        polls = schedule(config["stops"])
+    except (KeyError, TypeError, ValueError) as error:
         DISPLAY, LABELS = make_display({"badge": "", "stops": ()})
         show(title="SETUP")
         print(str(error))
@@ -245,52 +261,34 @@ def run():
     start_watchdog()
     esp, session = make_network(ssid, password)
     connect_with_retry(esp, ssid, password)
-    cache = {row["key"]: [] for row in config["stops"]}
-    fetched_at = {row["key"]: None for row in config["stops"]}
-    next_fetch = 0
     next_gc = 0
-    had_error = False
     last_success = time.monotonic()
-
     while True:
         feed_watchdog()
         now = time.monotonic()
-        if now >= next_fetch:
-            had_error = False
-            print("MUNI cycle_start")
+        due = [poll for poll in polls if now >= poll.due]
+        if due and not esp.is_connected:
+            try:
+                esp.connect_AP(ssid, password)
+            except Exception as error:
+                diagnostics_record("wifi_reconnect_failed", error=type(error).__name__)
+        for poll in due:
             if not esp.is_connected:
-                try:
-                    feed_watchdog()
-                    esp.connect_AP(ssid, password)
-                except Exception as error:  # CircuitPython reports driver-specific exceptions.
-                    had_error = True
-                    print("Wi-Fi reconnect failed: " + type(error).__name__)
-                    diagnostics_record("wifi_reconnect_failed", error=type(error).__name__)
-                if not esp.is_connected:
-                    had_error = True
-
-            if esp.is_connected:
-                for row in config["stops"]:
-                    key = row["key"]
-                    try:
-                        feed_watchdog()
-                        cache[key] = fetch_stop(session, token, row)
-                        fetched_at[key] = last_success = time.monotonic()
-                        feed_watchdog()
-                    except Exception as error:  # Preserve cached data on transient failures.
-                        had_error = True
-                        print(key + " fetch failed: " + type(error).__name__)
-                        diagnostics_record("fetch_failed", stop=key, error=type(error).__name__)
-                    gc.collect()
-
-            # Every cached value has expired, so a restart loses nothing and clears stuck sockets.
-            if time.monotonic() - last_success > EXPIRED_SECONDS:
-                diagnostics_record("no_data_restart")
-                raise RuntimeError("no successful fetch")
-
-            next_fetch = time.monotonic() + config["poll_seconds"]
-
-        render(config, cache, fetched_at, time.monotonic(), had_error)
+                poll.failed = True
+                poll.due = time.monotonic() + poll.interval
+                continue
+            try:
+                feed_watchdog()
+                poll.refresh(session, credentials, time.monotonic, feed_watchdog, REQUEST_TIMEOUT)
+                last_success = poll.updated
+            except Exception as error:
+                diagnostics_record("fetch_failed", stop=poll.rows[0]["key"], error=type(error).__name__)
+            gc.collect()
+        now = time.monotonic()
+        render(config, polls, now)
+        if now - last_success > EXPIRED_SECONDS and all(poll.failed for poll in polls):
+            diagnostics_record("no_data_restart")
+            raise RuntimeError("no successful fetch")
         if now >= next_gc:
             gc.collect()
             next_gc = now + 30

@@ -31,9 +31,26 @@ def load_board_config(getenv):
     if poll_seconds < 30:
         raise SettingsError("BOARD_POLL_SECONDS must be at least 30")
 
+    source = getenv("BOARD_SOURCE") or "511"
+    layout = getenv("BOARD_LAYOUT") or "classic"
+    if source not in ("511", "bikes", "subway"):
+        raise SettingsError("Unknown BOARD_SOURCE")
+    if layout not in ("classic", "columns", "rows"):
+        raise SettingsError("Unknown BOARD_LAYOUT")
+    extra = {}
+    if source != "511":
+        for field in (("station", "line") if source == "subway" else ("station",)):
+            value = _required(getenv, "BOARD_" + field.upper())
+            if not all(c in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-" for c in value):
+                raise SettingsError("Invalid " + field)
+            extra[field] = value
     rows = []
     for number in (1, 2):
         prefix = "BOARD_ROW" + str(number) + "_"
+        if source != "511":
+            rows.append({"key": "row" + str(number),
+                         "label": _display_text(getenv, prefix + "LABEL", 4, ROW_CHARACTERS)})
+            continue
         rows.append(
             {
                 "key": "row" + str(number),
@@ -43,12 +60,14 @@ def load_board_config(getenv):
                 "label": _display_text(getenv, prefix + "LABEL", 4, ROW_CHARACTERS),
             }
         )
-    return {
+    extra.update({
+        "source": source, "layout": layout,
         "badge": _display_text(getenv, "BOARD_BADGE", 2, DISPLAY_CHARACTERS),
         "title": _display_text(getenv, "BOARD_TITLE", 8, DISPLAY_CHARACTERS),
         "stops": rows,
         "poll_seconds": poll_seconds,
-    }
+    })
+    return extra
 
 
 def query_value(value):

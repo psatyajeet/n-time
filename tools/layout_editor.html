@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>N Time · Layout editor</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f6f6f3;
+      color: #202520;
+      font:
+        14px Inter,
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+    }
+    main {
+      max-width: 900px;
+      margin: 48px auto;
+      padding: 0 24px;
+    }
+    header,
+    .tools,
+    .controls,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    header {
+      justify-content: space-between;
+      border-bottom: 1px solid #d6d9d2;
+      padding-bottom: 16px;
+    }
+    h1 {
+      font-size: 23px;
+      letter-spacing: -0.8px;
+      font-weight: 600;
+      margin: 0;
+    }
+    .tools {
+      margin: 20px 0;
+    }
+    label {
+      display: grid;
+      gap: 5px;
+      font-size: 12px;
+      color: #50584f;
+    }
+    button,
+    select,
+    input {
+      font: inherit;
+      color: #242b24;
+      border: 1px solid #bfc6bc;
+      border-radius: 5px;
+      background: white;
+      padding: 7px 9px;
+      min-height: 34px;
+    }
+    select {
+      appearance: none;
+      padding-right: 34px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23485048' stroke-width='1.4'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-size: 10px 7px;
+      background-position: right 12px center;
+    }
+    @media (forced-colors: active) {
+      select { appearance: auto; }
+    }
+    button {
+      cursor: pointer;
+    }
+    button.primary {
+      background: #263c2b;
+      color: white;
+      border-color: #263c2b;
+    }
+    .panel {
+      background: #131713;
+      border: 1px solid #343a33;
+      padding: clamp(12px, 3vw, 28px);
+      border-radius: 7px;
+    }
+    canvas {
+      width: 100%;
+      display: block;
+      image-rendering: pixelated;
+      touch-action: none;
+      cursor: move;
+    }
+    .controls {
+      padding: 18px 0;
+      align-items: flex-end;
+      border-bottom: 1px solid #d6d9d2;
+    }
+    .controls input[type="number"] {
+      width: 58px;
+    }
+    input[type="color"] {
+      width: 52px;
+      padding: 3px;
+    }
+    footer {
+      justify-content: space-between;
+      margin-top: 16px;
+    }
+    p {
+      line-height: 1.5;
+      margin: 8px 0;
+      color: #50584f;
+    }
+    .action {
+      display: flex;
+      gap: 8px;
+    }
+    [hidden] {display:none!important}
+    .proposal {margin:18px 0;padding:16px 0;border-top:1px solid #d6d9d2}
+    .proposal label, .proposal textarea {width:100%}
+    textarea {box-sizing:border-box;resize:vertical;padding:9px;font:inherit;border:1px solid #bfc6bc;border-radius:5px}
+    .proposal .action {margin:8px 0;flex-wrap:wrap}
+    #stations {display:grid;gap:8px;margin:10px 0}
+    #stations label {max-width:100%}
+    #stations select {max-width:100%;width:100%;min-width:0}
+    .proposal summary {cursor:pointer}
+    #draft {padding:12px 0}
+    #review {font-weight:600}
+    #status {
+      min-height: 20px;
+    }
+    @media (max-width: 500px) {
+      main {
+        margin: 20px auto;
+        padding: 0 14px;
+      }
+      .tools,
+      .controls {
+        gap: 10px;
+      }
+      footer {
+        align-items: flex-start;
+      }
+      .panel {
+        padding: 9px;
+      }
+    }
+    main {max-width:1140px}
+    .workspace {display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);gap:32px;padding:24px 0}
+    .preview-heading,.shortcuts button {display:flex;justify-content:space-between;align-items:center}
+    h2 {font-size:17px;font-weight:600;margin:0 0 16px}
+    .preview-heading {margin-bottom:12px}
+    .preview-heading h2 {margin:0}
+    .preview-heading span,.shortcuts>span {font-size:12px;color:#586156}
+    .sidebar {border-left:1px solid #d6d9d2;padding-left:24px}
+    .sidebar textarea {width:100%;margin:6px 0 10px}
+    .sidebar summary,.inspector summary {cursor:pointer;padding:12px 0}
+    .shortcuts,.inspector,#chat {border-top:1px solid #d6d9d2;margin-top:16px}
+    .shortcuts {padding-top:14px}
+    .shortcuts button {width:100%;background:transparent;border:0;text-align:left;padding:8px 0}
+    .shortcuts button:hover {text-decoration:underline}
+    #draft {padding:0}
+    #stations details {min-width:0;border-top:1px solid #d6d9d2}
+    #stations details label {margin-bottom:8px}
+    #stations summary {font-weight:600}
+    #stations input {width:100%;min-width:0}
+    .sidebar .action,footer {flex-wrap:wrap}
+    footer {border-top:1px solid #d6d9d2;padding:12px 0;justify-content:flex-start;gap:8px;margin:0}
+    #readingsTitle {margin:20px 0 8px}
+    #readings {margin-bottom:20px;border-top:1px solid #d6d9d2}
+    #readings button,#readings .reading {width:100%;text-align:left;border:0;border-bottom:1px solid #d6d9d2;background:transparent;border-radius:0;padding:8px 0;display:flex;justify-content:space-between;gap:8px}
+    #readings button:hover {background:#eceee8}
+    #readings small {color:#526452}
+    #stations .matches {display:grid;gap:0;margin:-4px 0 12px}
+    .matches button {text-align:left;border-radius:0}
+    #choices label {display:flex;align-items:center;gap:8px;padding:6px 0}
+    #choices input {min-height:0}
+    #capacity .action {margin-top:12px}
+    #message:empty,#status:empty {display:none}
+    button:disabled {opacity:.55;cursor:default}
+    @media(max-width:760px){.workspace{grid-template-columns:minmax(0,1fr);gap:16px;padding:16px 0}.sidebar{border:0;border-top:1px solid #d6d9d2;padding:16px 0 0}.inspector{margin-top:8px}}
+  </style>
+  <main>
+    <header>
+      <h1>Set up your board</h1>
+      <span>N Time · 64 × 32</span>
+    </header>
+    <div class="workspace">
+      <section class="preview" aria-label="Board preview">
+        <div class="preview-heading"><h2 id="previewTitle">Board preview</h2><span>Sample data</span></div>
+    <div class="panel">
+      <canvas
+        id="panel"
+        width="640"
+        height="320"
+        aria-label="64 by 32 LED board preview"
+      ></canvas>
+    </div>
+        <p>Drag any field to move it.</p>
+        <h2 id="readingsTitle">On your board</h2><div id="readings"></div>
+        <details class="inspector"><summary>Layout and field settings</summary>
+    <div class="tools">
+      <label
+        >Layout<select id="preset">
+          <option value="classic">Classic</option>
+          <option value="columns">Columns</option>
+          <option value="rows">Rows</option>
+          <option value="custom" disabled>Custom</option>
+        </select></label
+      >
+      <label
+        >Sample data<select id="source">
+          <option value="bikes">Lyft bikes</option>
+          <option value="subway">NYC subway</option>
+          <option value="ebikes">Lyft e-bikes</option>
+          <option value="muni" selected>N Judah</option>
+        </select></label
+      >
+    </div>
+    <div class="controls">
+      <label>Field<select id="field"></select></label
+      ><label>X<input id="x" type="number" min="0" max="63" /></label
+      ><label>Y<input id="y" type="number" min="0" max="31" /></label
+      ><label
+        >Size<select id="scale">
+          <option value="0">Hidden</option>
+          <option value="1">1×</option>
+          <option value="2">2×</option>
+        </select></label
+      ><label>Color<input id="color" type="color" /></label
+      ><label>Preview text<input id="sample" maxlength="12" size="10" /></label>
+    </div>
+        </details>
+      </section>
+      <section class="sidebar" aria-label="Board changes">
+        <div id="compose">
+          <h2>Describe your board</h2>
+          <p id="offlineNote" hidden>For free-text editing with Codex, run <code>python3 tools/layout_editor.py</code>. The station setups below work offline.</p>
+          <label id="requestLabel" for="request">What would you like to see?</label>
+          <textarea id="request" rows="3" maxlength="2000" placeholder="Add e-bike counts at two stations, keeping my Muni arrivals."></textarea>
+          <button id="propose" class="primary">Preview change</button>
+          <div class="shortcuts">
+            <button id="bikeExample">Keep Muni and add two e-bike stations <span aria-hidden="true">→</span></button>
+            <button id="subExample">Set up an NYC subway board <span aria-hidden="true">→</span></button>
+          </div>
+          <details class="shortcuts"><summary>More options</summary>
+            <label>Service<select id="provider"></select></label>
+            <button id="addReading">Add a row to this board <span aria-hidden="true">→</span></button>
+            <button id="startBoard">Start a board with this service <span aria-hidden="true">→</span></button>
+            <button id="onlyBikes">Show only Lyft e-bikes <span aria-hidden="true">→</span></button>
+          </details>
+          <details id="chat"><summary>Advanced · use another chat</summary><p>Copy your request to a chat, then paste its JSON reply.</p><button id="copyPrompt">Copy request</button><label>Proposal JSON<textarea id="reply" rows="2"></textarea></label><button id="previewReply">Preview reply</button></details>
+        </div>
+        <section id="capacity" hidden><h2>Which readings should stay?</h2><p id="capacityHint"></p><div id="choices"></div><div class="action"><button id="continue" class="primary">Preview selection</button><button id="cancelChoice">Cancel</button></div></section>
+        <div id="draft" hidden><h2 id="review" tabindex="-1">Review change</h2><p id="summary"></p>
+          <div id="stations"></div><p id="nextStep" aria-live="polite"></p>
+          <div class="action"><button id="apply" class="primary">Use this layout &amp; download</button><button id="discard">Discard</button></div>
+        </div>
+        <p id="message" role="status"></p>
+      </section>
+    </div>
+    <footer id="files"><button id="load">Open layout…</button><input hidden type="file" id="file" accept=".json"><button id="save">Download layout</button></footer>
+    <p id="status" role="status"></p>
+  </main>
+  <script>
+    const { presets, glyphs, terminal, catalog, sources } = BOARD_EDITOR_DATA;
+    const el = (id) => document.getElementById(id);
+    const names = {
+      badge: "Badge",
+      title: "Title",
+      label1: "First label",
+      label2: "Second label",
+      value1: "First value",
+      value2: "Second value",
+      follow1: "First following",
+      follow2: "Second following",
+    };
+    const samples = {
+      bikes: ["SF", "BIKES", "BIKE", "DOCK", "12", "7", "", ""],
+      ebikes: ["SF", "E-BIKES", "ST1", "ST2", "4", "7", "", ""],
+      subway: ["L", "SUBWAY", "N", "S", "3:24", "6:10", "8", "12"],
+      muni: ["N", "JUDAH", "EAST", "WEST", "4:12", "11:25", "16", "22"],
+    };
+    let fields,
+      values,
+      selected = "value1",
+      bounds = {},
+      drag = null;
+    const canvas = el("panel"),
+      ctx = canvas.getContext("2d");
+    for (const [key, name] of Object.entries(names))
+      el("field").add(new Option(name, key));
+    function setSample() {
+      values = Object.fromEntries(
+        Object.keys(names).map((key, i) => [
+          key,
+          samples[el("source").value][i],
+        ]),
+      );
+      refresh();
+    }
+    function preset() {
+      if(boardRows){fields=rowLayout(boardRows.length,el("preset").value);refresh();return}
+      const overlay = Object.fromEntries(Object.entries(fields).filter(([key]) => !Object.hasOwn(names, key)));
+      fields = Object.assign(structuredClone(presets[el("preset").value]), overlay);
+      refresh();
+    }
+    function refresh() {
+      const [x, y, scale, color] = fields[selected];
+      el("x").value = x;
+      el("y").value = y;
+      el("scale").value = scale;
+      el("field").value = selected;
+      el("color").value = "#" + color.toString(16).padStart(6, "0");
+      el("sample").value = values[selected];
+      draw();
+    }
+    function draw() {
+      ctx.fillStyle = "#0b0b10";
+      ctx.fillRect(0, 0, 640, 320);
+      bounds = {};
+      for (let y = 0; y < 32; y++)
+        for (let x = 0; x < 64; x++) {
+          ctx.fillStyle = "#16161b";
+          ctx.fillRect(x * 10 + 1, y * 10 + 1, 8, 8);
+        }
+      for (const key of Object.keys(fields)) {
+        let [x, y, scale, color] = fields[key],
+          left = x;
+        if (!scale) continue;
+        let text = values[key];
+        if (scale === 2) text = text === "NO DATA" ? "--" : text.split(":")[0];
+        ctx.fillStyle = "#" + color.toString(16).padStart(6, "0");
+        const useTerminal = fields[key].length === 5;
+        if (useTerminal && key.startsWith("follow") && text === "DUE") x -= 4 * scale;
+        left = x;
+        for (const char of text) {
+          const font = useTerminal ? terminal : glyphs;
+          const glyph = font[char] || font["-"];
+          const narrow = useTerminal && key.startsWith("value") && char === ":";
+          const origin = narrow ? x - 2 * scale : x;
+          glyph.forEach((line, dy) =>
+            [...line].forEach((bit, dx) => {
+              if (bit === "1")
+                for (let i = 0; i < scale; i++)
+                  for (let j = 0; j < scale; j++)
+                    ctx.fillRect(
+                      (origin + dx * scale + i) * 10 + 1,
+                      (y + dy * scale + j) * 10 + 1,
+                      8,
+                      8,
+                    );
+            }),
+          );
+          x += (narrow ? 2 : glyph[0].length + 1) * scale;
+        }
+        bounds[key] = [left, y, Math.max(left + 2, x - scale), y + (useTerminal ? 8 : 7) * scale];
+      }
+    }
+    el("preset").onchange = preset;
+    el("source").onchange = setSample;
+    el("field").onchange = (e) => {
+      selected = e.target.value;
+      refresh();
+    };
+    for (const [i, id] of ["x", "y", "scale", "color"].entries())
+      el(id).oninput = (e) => {
+        if (!e.target.checkValidity() || e.target.value === "") return;
+        el("preset").value = "custom";
+        fields[selected][i] =
+          id === "color"
+            ? parseInt(e.target.value.slice(1), 16)
+            : Number(e.target.value);
+        draw();
+      };
+    el("sample").oninput = (e) => {
+      values[selected] = e.target.value.toUpperCase();
+      draw();
+    };
+    function point(e) {
+      const r = canvas.getBoundingClientRect();
+      return [
+        Math.floor(((e.clientX - r.left) * 64) / r.width),
+        Math.floor(((e.clientY - r.top) * 32) / r.height),
+      ];
+    }
+    canvas.onpointerdown = (e) => {
+      const [x, y] = point(e);
+      const hit = Object.keys(bounds)
+        .reverse()
+        .find((k) => {
+          const [l, t, r, b] = bounds[k];
+          return x >= l && x < r && y >= t && y < b;
+        });
+      if (!hit) return;
+      selected = hit;
+      drag = [x - fields[hit][0], y - fields[hit][1]];
+      canvas.setPointerCapture(e.pointerId);
+      refresh();
+    };
+    canvas.onpointermove = (e) => {
+      if (!drag) return;
+      el("preset").value = "custom";
+      const [x, y] = point(e);
+      fields[selected][0] = Math.max(0, Math.min(63, x - drag[0]));
+      fields[selected][1] = Math.max(0, Math.min(31, y - drag[1]));
+      refresh();
+    };
+    canvas.onlostpointercapture = () => (drag = null);
+    el("save").onclick = () => {
+      if (baseline) return;
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(
+        new Blob([JSON.stringify(exportDesign(), null, 2)], {
+          type: "application/json",
+        }),
+      );
+      link.download = "layout.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      el("status").textContent = "New board? Move layout.json into the project folder beside README.md, then follow “Set up the display” in the README. Already running this firmware? Copy layout.json to CIRCUITPY and restart.";
+    };
+    el("load").onclick = () => el("file").click();
+    el("file").onchange = async (e) => {
+      try {
+        const data = JSON.parse(await e.target.files[0].text());
+        importDesign(data);
+        el("status").textContent = "Opened layout.";
+      } catch {
+        el("status").textContent = "Choose a valid N Time layout.json.";
+      } finally {
+        e.target.value = "";
+      }
+    };
+    /* PROPOSAL_EDITOR */
+    fields = structuredClone(presets.classic);
+    setSample();
+    restoreFinalized();
+    sync();
+  </script>
+<!-- CircuitPython terminal glyph subset.
+Copyright (C) 2018 Dimitar Toshkov Zhekov
+SIL OPEN FONT LICENSE
+
+Version 1.1 - 26 February 2007
+
+PREAMBLE
+
+The goals of the Open Font License (OFL) are to stimulate worldwide development of collaborative font projects, to support the font creation efforts of academic and linguistic communities, and to provide a free and open framework in which fonts may be shared and improved in partnership with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and redistributed freely as long as they are not sold by themselves. The fonts, including any derivative works, can be bundled, embedded, redistributed and/or sold with any software provided that any reserved names are not used by derivative works. The fonts and derivatives, however, cannot be released under any other type of license. The requirement for fonts to remain under this license does not apply to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+
+"Font Software" refers to the set of files released by the Copyright Holder(s) under this license and clearly marked as such. This may include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting, or substituting — in part or in whole — any of the components of the Original Version, by changing formats or by porting the Font Software to a new environment.
+
+"Author" refers to any designer, engineer, programmer, technical writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of the Font Software, to use, study, copy, merge, embed, modify, redistribute, and sell modified and unmodified copies of the Font Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components, in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled, redistributed and/or sold with any software, provided that each copy contains the above copyright notice and this license. These can be included either as stand-alone text files, human-readable headers or in the appropriate machine-readable metadata fields within text or binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font Name(s) unless explicit written permission is granted by the corresponding Copyright Holder. This restriction only applies to the primary font name as presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font Software shall not be used to promote, endorse or advertise any Modified Version, except to acknowledge the contribution(s) of the Copyright Holder(s) and the Author(s) or with their explicit written permission.
+
+5) The Font Software, modified or unmodified, in part or in whole, must be distributed entirely under this license, and must not be distributed under any other license. The requirement for fonts to remain under this license does not apply to any document created using the Font Software.
+
+TERMINATION
+
+This license becomes null and void if any of the above conditions are not met.
+
+DISCLAIMER
+
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE.
+-->
+</html>
