@@ -6,6 +6,8 @@ A 64×32 LED board for Bay Area transit arrivals, Lyft bike availability, or NYC
 
 ## Set up with Claude Code, Codex, or another coding agent
 
+Copy and paste this prompt into your coding agent.
+
 ```text
 Help me build https://github.com/psatyajeet/n-time. Download it and
 read the README first. Ask what computer I use and what I want to
