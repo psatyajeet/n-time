@@ -4,7 +4,7 @@ A 64×32 LED board for Bay Area transit arrivals, Lyft bike availability, or NYC
 
 ![N Judah LED board showing the next two trains in each direction](docs/board-photo-wide.jpg)
 
-## Set up with a coding agent
+## Set up with Claude Code, Codex, or other coding agent
 
 ```text
 Help me build https://github.com/psatyajeet/n-time. Download it and
